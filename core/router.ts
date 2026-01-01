@@ -1,48 +1,48 @@
 import { getResults, visitSites } from "../tools/web_search.ts";
 import { FINAL_PROMPT } from "../utils/prompt.ts";
 import { getFinalResponse } from "../llm/groq.ts";
+import { ui } from "../utils/ui.ts";
 
-export async function routeTool(response: string) {
-	if (!response.includes("TOOL:web_search")) {
-		return null;
-	}
-	console.log(response);
+export async function routeTool(response: string, input: string) {
+  if (!response.includes("TOOL:web_search")) {
+    return null;
+  }
 
-	// 2️⃣ Extract JSON payload
-	const match = response.match(/TOOL:web_search\(\s*(\{.*\})\s*\)/s);
-	if (!match) {
-		throw new Error("Malformed web_search tool call");
-	}
+  // Extract JSON payload
+  const match = response.match(/TOOL:web_search\(\s*(\{.*\})\s*\)/s);
+  if (!match) {
+    throw new Error("Malformed web_search tool call");
+  }
 
-	// 3️⃣ Parse arguments
-	let args;
-	try {
-		args = JSON.parse(match[1]);
-	} catch {
-		throw new Error("Invalid JSON in web_search tool call");
-	}
+  // Parse arguments
+  let args;
+  try {
+    args = JSON.parse(match[1]);
+  } catch {
+    throw new Error("Invalid JSON in web_search tool call");
+  }
 
-	if (typeof args.query !== "string") {
-		throw new Error("getResults requires a 'query' string");
-	}
+  if (typeof args.query !== "string") {
+    throw new Error("getResults requires a 'query' string");
+  }
 
-	// Execute tool
-	const searchResults = await getResults(args.query);
-	const next = await visitSites(searchResults, response);
-	const filtered = next.filter((x) => x.summary !== "NO_RELEVANT_INFO");
-	//final eval by llm and then display it
-	const finalPrompt = `
+  // Execute tool
+  const searchResults = await getResults(args.query);
+  const next = await visitSites(searchResults, response);
+  const filtered = next.filter((x) => x.summary !== "NO_RELEVANT_INFO");
+  console.log(ui.muted(JSON.stringify(filtered, null, 2)));
+  //final eval by llm and then display it
+  const finalPrompt = `
 	${FINAL_PROMPT}
 
 	USER QUESTION:
-	${args.query}
+	${input}
 
 	DATA SOURCES:
 	${JSON.stringify(filtered, null, 2)}
 `;
+  console.log(ui.muted(finalPrompt));
+  const finalResponse = await getFinalResponse(finalPrompt);
 
-	console.log("final prompt is ", finalPrompt);
-	const finalResponse = await getFinalResponse(finalPrompt);
-
-	return finalResponse;
+  return finalResponse;
 }
