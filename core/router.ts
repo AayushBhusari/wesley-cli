@@ -3,10 +3,10 @@ import { FINAL_PROMPT } from "../utils/prompt.ts";
 import { getFinalResponse } from "../llm/groq.ts";
 
 export async function routeTool(response: string) {
-	// 1️⃣ Detect tool intent (Python-style)
 	if (!response.includes("TOOL:web_search")) {
 		return null;
 	}
+	console.log(response);
 
 	// 2️⃣ Extract JSON payload
 	const match = response.match(/TOOL:web_search\(\s*(\{.*\})\s*\)/s);
@@ -26,7 +26,7 @@ export async function routeTool(response: string) {
 		throw new Error("getResults requires a 'query' string");
 	}
 
-	// 4️⃣ Execute tool
+	// Execute tool
 	const searchResults = await getResults(args.query);
 	const next = await visitSites(searchResults, response);
 	const filtered = next.filter((x) => x.summary !== "NO_RELEVANT_INFO");
@@ -41,7 +41,7 @@ export async function routeTool(response: string) {
 	${JSON.stringify(filtered, null, 2)}
 `;
 
-	//console.log("final prompt is ", finalPrompt);
+	console.log("final prompt is ", finalPrompt);
 	const finalResponse = await getFinalResponse(finalPrompt);
 
 	return finalResponse;

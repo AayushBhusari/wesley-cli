@@ -1,39 +1,34 @@
 import { callGroq } from "../llm/groq.ts";
 import { Memory } from "./memory.ts";
 import { routeTool } from "./router.ts";
-import { TOOL_NEEDED_PROMPT } from "../utils/prompt.ts";
 
 export async function runAgent(memory: Memory, input: string) {
+	// 1️⃣ Add user message
 	memory.add("user", input);
-	console.log("cp1");
 
-	// FIRST LLM CALL TO SEE IF TOOL IS NEEDED
-	const message = [
-		{
-			role: "system" as const,
-			content: TOOL_NEEDED_PROMPT + "User Query:\n" + input,
-		},
-	];
-	const toolNeeded = await callGroq(message);
-	console.log("cp2");
-	console.log(toolNeeded);
-	// IF TOOL IS NEEDED, CALL ROUTE TOOL
-	if (toolNeeded == "TRUE") {
-		console.log("cp3");
-		const firstResponse = await callGroq(memory.get());
-		console.log("firstResponse", firstResponse);
-		// Check if tool is requested
-		const toolResult = await routeTool(firstResponse);
-		memory.add("assistant", toolResult);
-		return toolResult;
+	while (true) {
+		// 2️⃣ Ask the LLM what to do next
+		const response = await callGroq(memory.get());
+
+		// 3️⃣ Check if LLM wants to call a tool
+		if (response.includes("TOOL:web_search")) {
+			// 🔧 Execute the tool
+			const toolResult = await routeTool(response);
+
+			if (!toolResult) {
+				throw new Error("Tool requested but no result returned");
+			}
+
+			// 4️⃣ Feed tool result back to the LLM
+			memory.add("assistant", response); // tool call
+			memory.add("system", toolResult); // tool output
+
+			// 🔁 Loop again — LLM will now reason with tool data
+			continue;
+		}
+
+		// 5️⃣ Normal answer → done
+		memory.add("assistant", response);
+		return response;
 	}
-	// IF NO TOOL IS NEEDED, FINAL LLM CALL FOR ANSWER
-	memory.add(
-		"system",
-		`Provide the final answer to the user's query, the user query is: ${input}`
-	);
-	console.log("cp4");
-	const finalResponse = await callGroq(memory.get());
-	memory.add("assistant", finalResponse);
-	return finalResponse;
 }

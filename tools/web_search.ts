@@ -236,7 +236,7 @@ async function visitSites(
 	results: SearchResult[],
 	question: string
 ): Promise<stat[]> {
-	const selected = results.slice(0, 3); // For now, visit only the top result
+	const selected = results.slice(0, 5); // For now, visit only the top result
 	// deno-lint-ignore prefer-const
 	let stats: stat[] = [];
 
